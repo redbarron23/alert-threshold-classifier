@@ -25,13 +25,14 @@ class Results:
     recalls: np.ndarray
     thresholds: np.ndarray   # test-set curve, for the figures
     threshold: float         # chosen on the validation set
+    incident_spans: list[tuple[int, int]] | None = None  # test-window offsets
 
 
 def train_and_score(df: pd.DataFrame, target_precision: float = 0.90) -> Results:
     features = feature_columns(df)
     train = df[df["ts"] < VAL_DATE]
     val = df[(df["ts"] >= VAL_DATE) & (df["ts"] < TEST_DATE)]
-    test = df[df["ts"] >= TEST_DATE]
+    test = df[df["ts"] >= TEST_DATE].sort_values("ts", kind="stable")
 
     clf = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
     clf.fit(train[features], train["incident"])
@@ -46,7 +47,15 @@ def train_and_score(df: pd.DataFrame, target_precision: float = 0.90) -> Results
 
     # Baseline: the classic single-metric rule "5xx rate (15m) > 1%"
     rule = test["error_rate_pct_15m"].to_numpy() > 1.0
-    return Results(y, scores, rule, precisions, recalls, thresholds, float(threshold))
+    incident_spans = df.attrs.get("incident_spans")
+    test_spans = None
+    if incident_spans is not None:
+        test_spans = []
+        for start, stop in incident_spans:
+            a, b = test["ts"].searchsorted([start, stop])
+            if a < b:
+                test_spans.append((a, b))
+    return Results(y, scores, rule, precisions, recalls, thresholds, float(threshold), test_spans)
 
 
 def choose_threshold(y: np.ndarray, scores: np.ndarray, target_precision: float) -> float:
@@ -81,17 +90,22 @@ def window_metrics(y: np.ndarray, pred: np.ndarray) -> dict:
     }
 
 
-def incident_metrics(y: np.ndarray, pred: np.ndarray) -> dict:
+def incident_metrics(
+    y: np.ndarray, pred: np.ndarray, incident_spans: list[tuple[int, int]] | None = None
+) -> dict:
     """Incident overlap, detection delay and alert duration for 5-minute windows.
 
     Recall: share of incidents with at least one alerted window.
+    Pass half-open window spans to count overlapping incidents separately.
+    With binary labels alone, each contiguous positive run counts as one incident.
     Precision: share of alert episodes (runs of consecutive alerted windows)
     that overlap a real incident. Overlap alone rewards alerts that never clear.
     Mean detection delay is measured from incident onset for caught incidents
     only (None if none are caught); an already-active alert has zero delay.
     """
     pred = pred.astype(bool)
-    incidents, alerts = _runs(y == 1), _runs(pred)
+    incidents = _runs(y == 1) if incident_spans is None else incident_spans
+    alerts = _runs(pred)
     delays = [int(np.flatnonzero(pred[a:b])[0]) * 5
               for a, b in incidents if pred[a:b].any()]
     caught = len(delays)

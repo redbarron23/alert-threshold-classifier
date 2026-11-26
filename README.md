@@ -24,8 +24,8 @@ as with `decision_function` in the book. The default threshold is the lowest one
 
 |  | Precision (window) | Recall (window) | False-alarm windows | Precision (alert episode) | Recall (incident) | False alert episodes |
 |---|---|---|---|---|---|---|
-| Classifier, threshold −0.43 | 91% | 84% | 15 | 70% | 16 / 17 | 11 |
-| Rule: 5xx rate over 15 min > 1% | 54% | 45% | 64 | 41% | 13 / 17 | 24 |
+| Classifier, threshold −0.43 | 91% | 84% | 15 | 70% | 18 / 19 | 11 |
+| Rule: 5xx rate over 15 min > 1% | 54% | 45% | 64 | 41% | 15 / 19 | 24 |
 
 ![Window precision vs. recall](figures/precision_vs_recall.png)
 
@@ -43,10 +43,11 @@ No setting is "correct". Which one to use depends on what a missed incident cost
 The same predictions look different depending on what counts as a positive:
 
 - **Per window:** every 5-minute window is scored on its own. Catching 3 windows of a 6-window outage gives 50% recall.
-- **Per incident:** an incident counts as caught if any window is alerted. An *alert episode* is a run of
+- **Per incident:** each simulated incident is scored separately, including overlapping incidents. An
+  incident counts as caught if any of its test windows is alerted. An *alert episode* is a run of
   consecutive alerted windows, and it's a false alert if it overlaps no incident.
 
-At the chosen threshold, the classifier catches 16 of 17 test incidents even though per-window recall is 84%.
+At the chosen threshold, the classifier catches 18 of 19 test incidents and has 84% per-window recall.
 But alert-episode precision drops to 70%, because the false alarms are short, separate blips: 15 false windows
 make 11 separate false alert episodes. These episodes do not model actual notification delivery.
 
@@ -56,10 +57,10 @@ incident also counts as a catch. The evaluation therefore reports timing alongsi
 
 |  | Mean detection delay (min) | Alert-active time (min) | Alert-active time outside incidents (min) |
 |---|---|---|---|
-| Classifier, threshold −0.43 | 0.9 | 790 | 75 |
-| Rule: 5xx rate over 15 min > 1% | 10.8 | 700 | 320 |
+| Classifier, threshold −0.43 | 0.8 | 790 | 75 |
+| Rule: 5xx rate over 15 min > 1% | 9.3 | 700 | 320 |
 
-Detection delay runs from incident onset to its first alerted window, measured in 5-minute steps.
+Detection delay runs from the first test window of an incident to its first alerted window, measured in 5-minute steps.
 The mean covers caught incidents only; if none are caught, it is reported as `N/A`. An alert already active
 at incident onset has zero delay. Read delay alongside incident recall, since missed incidents are excluded.
 Alert-active time sums all alerted windows; time outside incidents exposes persistent false alerting even

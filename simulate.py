@@ -23,6 +23,7 @@ def simulate(seed: int = 42) -> pd.DataFrame:
     mem_pct = np.clip(55 + 8 * traffic + rng.normal(0, 3, n), 0, 100)
     ready_ratio = np.ones(n)
     label = np.zeros(n, dtype=int)
+    incident_spans = []
 
     def episode(length_range):
         start = rng.integers(0, n - 30)
@@ -36,6 +37,7 @@ def simulate(seed: int = 42) -> pd.DataFrame:
         sev = rng.uniform(0.4, 1.5)  # some incidents are subtle
         m = s.stop - s.start
         label[s] = 1
+        incident_spans.append((ts[s.start], ts[s.stop]))
         if k == "oom":
             mem_pct[s] += 30 * sev; restarts[s] += rng.poisson(2 * sev, m)
             err_pct[s] += 1.5 * sev * rng.random(m); ready_ratio[s] -= 0.2 * sev
@@ -62,6 +64,7 @@ def simulate(seed: int = 42) -> pd.DataFrame:
         "mem_working_set_pct": np.clip(mem_pct, 0, 100),
         "ready_ratio": np.clip(ready_ratio, 0, 1), "incident": label,
     })
+    df.attrs["incident_spans"] = incident_spans  # half-open timestamp intervals
     # What an alert expression would actually use: short rolling windows
     for c in ["p99_latency_ms", "error_rate_pct", "pod_restarts"]:
         df[c + "_15m"] = df[c].rolling(3, min_periods=1).mean()

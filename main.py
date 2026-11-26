@@ -30,8 +30,10 @@ def main():
 
     pred = r.scores >= r.threshold
     rows = [
-        (f"Classifier @ {r.threshold:.2f}", window_metrics(r.y, pred), incident_metrics(r.y, pred)),
-        ("Rule: 5xx (15m) > 1%", window_metrics(r.y, r.rule), incident_metrics(r.y, r.rule)),
+        (f"Classifier @ {r.threshold:.2f}", window_metrics(r.y, pred),
+         incident_metrics(r.y, pred, r.incident_spans)),
+        ("Rule: 5xx (15m) > 1%", window_metrics(r.y, r.rule),
+         incident_metrics(r.y, r.rule, r.incident_spans)),
     ]
     print(f"Test set: {len(r.y)} windows, {r.y.sum()} incident windows\n")
     print(f"{'':24} {'per window':>22} {'episodes / incidents':>30}")

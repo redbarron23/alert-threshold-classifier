@@ -1,7 +1,9 @@
 import numpy as np
+import pandas as pd
 import pytest
 
-from evaluate import _runs, choose_threshold, incident_metrics, window_metrics
+from evaluate import TEST_DATE, _runs, choose_threshold, incident_metrics, train_and_score, window_metrics
+from simulate import simulate
 
 
 def test_runs_finds_contiguous_blocks():
@@ -31,6 +33,40 @@ def test_incident_metrics_counts_episodes_not_windows():
     assert m["mean_detection_delay_minutes"] == 5
     assert m["alert_active_minutes"] == 15
     assert m["false_alert_minutes"] == 10
+
+
+def test_overlapping_incidents_count_separately():
+    y = np.ones(7, dtype=int)
+    pred = np.array([1, 0, 0, 0, 0, 0, 0])
+    # Half-open offsets for one-based windows 1–4 and 4–7.
+    m = incident_metrics(y, pred, [(0, 4), (3, 7)])
+    assert (m["caught"], m["incidents"]) == (1, 2)
+    assert m["recall"] == 0.5
+    assert m["mean_detection_delay_minutes"] == 0
+    assert window_metrics(y, pred)["recall"] == pytest.approx(1 / 7)
+
+
+def test_reversed_test_rows_preserve_incident_recall():
+    df = simulate()
+    is_test = df["ts"] >= TEST_DATE
+    reversed_test = pd.concat([df[~is_test], df[is_test].iloc[::-1]])
+    chronological = train_and_score(df)
+    reordered = train_and_score(reversed_test)
+
+    np.testing.assert_array_equal(reordered.y, chronological.y)
+    np.testing.assert_array_equal(reordered.scores, chronological.scores)
+    np.testing.assert_array_equal(reordered.rule, chronological.rule)
+
+    def recall_and_count(result, pred):
+        metrics = incident_metrics(result.y, pred, result.incident_spans)
+        return metrics["recall"], metrics["incidents"]
+
+    assert recall_and_count(reordered, reordered.scores >= reordered.threshold) == (
+        recall_and_count(chronological, chronological.scores >= chronological.threshold)
+    )
+    assert recall_and_count(reordered, reordered.rule) == recall_and_count(
+        chronological, chronological.rule
+    )
 
 
 def test_always_active_alert_has_perfect_overlap_but_exposes_false_alert_time():
